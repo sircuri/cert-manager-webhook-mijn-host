@@ -65,3 +65,11 @@ Self-signed certificate name.
 {{- define "mijn-host-webhook.servingCertName" -}}
 {{- printf "%s-tls" (include "mijn-host-webhook.fullname" .) }}
 {{- end }}
+
+{{/*
+Name of the Secret holding the API key. The top-level secretName value is
+the pre-0.7 spelling and still wins when set.
+*/}}
+{{- define "mijn-host-webhook.apiKeySecretName" -}}
+{{- .Values.secretName | default .Values.apiKey.secretName }}
+{{- end }}

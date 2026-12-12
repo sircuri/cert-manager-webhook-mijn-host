@@ -13,11 +13,22 @@ serviceAccount:
   name: ""
   annotations: {}
 
+# Where cert-manager runs. The API key Secret must live in this namespace:
+# for a ClusterIssuer, cert-manager looks up Secrets in its own namespace.
 certManager:
   namespace: cert-manager
   serviceAccountName: cert-manager
 
-secretName: mijn-host-api-key
+# The mijn.host API key (mijn.host control panel, API section).
+apiKey:
+  # Set this and the chart creates the Secret for you. Leave it empty if you
+  # create the Secret yourself (or with a secrets operator) under the name
+  # and key below, in certManager.namespace.
+  value: ""
+  # Name of the Secret. The webhook may read only this Secret.
+  secretName: mijn-host-api-key
+  # Key inside the Secret that holds the API key.
+  key: api-key
 
 # Zone write coordination. The mijn.host API replaces the whole zone on every
 # write and can return stale reads, so the webhook serializes writes per zone
