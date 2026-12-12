@@ -1,5 +1,9 @@
 # Serialized, self-correcting zone writes
 
+> **Status:** implemented in 0.6.0 and kept as the design record. Later
+> releases changed details; [how-it-works.md](how-it-works.md) describes the
+> current behaviour.
+
 > Make DNS-01 challenges reliable on the mijn.host API by serializing all
 > writes per zone across webhook pods, keeping the desired challenge records in
 > durable cluster state, cleaning up leftovers automatically, and logging every
