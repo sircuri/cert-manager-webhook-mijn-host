@@ -2,5 +2,7 @@ apiVersion: v2
 name: mijn-host-webhook
 description: A Helm chart for the cert-manager webhook for mijn.host DNS solver
 type: application
-version: 0.1.0
-appVersion: "0.1.0"
+# The release workflow sets both to the git tag. These are the last release,
+# so a chart installed from a checkout pulls an image that exists.
+version: 0.6.5
+appVersion: "0.6.5"

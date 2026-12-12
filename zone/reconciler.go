@@ -24,7 +24,6 @@ type Request struct {
 	Name            string // FQDN of the TXT record, with or without trailing dot
 	Value           string
 	TTL             int
-	ChallengeUID    string
 	DNSName         string
 	APIKeySecretRef SecretRef
 }
@@ -45,9 +44,17 @@ type Options struct {
 	// MaxWriteAttempts bounds how often a write is restarted because the
 	// zone changed between read and write. Default 5.
 	MaxWriteAttempts int
+	// MaxHold bounds how long one reconcile may work while holding the zone
+	// lock. It must stay below the lock's duration: after that another pod
+	// may take the lock over, and two pods would write the zone at once.
+	// Default 50s, which fits the default lock duration of 60s.
+	MaxHold time.Duration
 	// Now overrides the clock, for tests.
 	Now func() time.Time
 }
+
+// DefaultMaxRecordAge is the default for Options.MaxRecordAge.
+const DefaultMaxRecordAge = 24 * time.Hour
 
 // ErrZoneChanging is returned when the zone serial kept moving between read
 // and write for every attempt. cert-manager retries the request later.
@@ -66,13 +73,16 @@ type Reconciler struct {
 // API key; apiKey resolves a SecretRef to that key.
 func NewReconciler(lock Locker, store Store, newAPI func(apiKey string) DNSAPI, apiKey func(context.Context, SecretRef) (string, error), opts Options) *Reconciler {
 	if opts.MaxRecordAge <= 0 {
-		opts.MaxRecordAge = 24 * time.Hour
+		opts.MaxRecordAge = DefaultMaxRecordAge
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
 	if opts.MaxWriteAttempts <= 0 {
 		opts.MaxWriteAttempts = 5
+	}
+	if opts.MaxHold <= 0 {
+		opts.MaxHold = DefaultLockDuration - LockMargin
 	}
 	return &Reconciler{lock: lock, store: store, newAPI: newAPI, apiKey: apiKey, opts: opts}
 }
@@ -116,12 +126,11 @@ func (r *Reconciler) Present(ctx context.Context, req Request) error {
 			}
 		}
 		st.Records = append(st.Records, Record{
-			Name:         name,
-			Value:        req.Value,
-			TTL:          req.TTL,
-			AddedAt:      r.opts.Now(),
-			ChallengeUID: req.ChallengeUID,
-			DNSName:      req.DNSName,
+			Name:    name,
+			Value:   req.Value,
+			TTL:     req.TTL,
+			AddedAt: r.opts.Now(),
+			DNSName: req.DNSName,
 		})
 		return nil
 	})
@@ -209,6 +218,11 @@ func (r *Reconciler) reconcile(ctx context.Context, op, zone string, secretRef *
 		return err
 	}
 	defer release()
+	// Stop working before the lock can expire under us. A slow mijn.host
+	// API (30s per call, several calls per attempt) could otherwise keep a
+	// sweep busy long after another pod was allowed to take the lock.
+	ctx, cancel := context.WithTimeout(ctx, r.opts.MaxHold)
+	defer cancel()
 
 	h, err := r.store.Load(ctx, zone)
 	if err != nil {
@@ -250,7 +264,7 @@ func (r *Reconciler) reconcile(ctx context.Context, op, zone string, secretRef *
 		if err != nil {
 			return err
 		}
-		payload, diff := ComputePayload(current, desired, remove, r.opts.OwnAcmeRecords)
+		payload, diff := ComputePayload(current, desired, remove, removedKeys(h.State), r.opts.OwnAcmeRecords)
 		if !diff.Changed() {
 			log.Info("zone in sync, no write needed", "challengeRecords", diff.Kept, "serial", before)
 			return nil
@@ -332,6 +346,15 @@ func (r *Reconciler) dropForgottenRemovals(st *State) {
 		}
 	}
 	st.Removed = kept
+}
+
+// removedKeys lists the records CleanUp took away and still remembers.
+func removedKeys(st State) []Key {
+	out := make([]Key, 0, len(st.Removed))
+	for _, rm := range st.Removed {
+		out = append(out, Key{Name: rm.Name, Value: rm.Value})
+	}
+	return out
 }
 
 func desiredRecords(st State) []mijnhost.DNSRecord {

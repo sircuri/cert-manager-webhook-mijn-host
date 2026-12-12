@@ -1,4 +1,4 @@
-groupName: acme.mijn-host.vanefferenonline.nl
+groupName: acme.mijn-host.nextstackit.nl
 
 image:
   repository: ghcr.io/sircuri/cert-manager-webhook-mijn-host
@@ -13,11 +13,37 @@ serviceAccount:
   name: ""
   annotations: {}
 
+# Where cert-manager runs. The API key Secret must live in this namespace:
+# for a ClusterIssuer, cert-manager looks up Secrets in its own namespace.
 certManager:
   namespace: cert-manager
   serviceAccountName: cert-manager
 
-secretName: mijn-host-api-key
+# The mijn.host API key (mijn.host control panel, API section).
+apiKey:
+  # Set this and the chart creates the Secret for you. Leave it empty if you
+  # create the Secret yourself (or with a secrets operator) under the name
+  # and key below, in certManager.namespace.
+  value: ""
+  # Name of the Secret. The webhook may read only this Secret.
+  secretName: mijn-host-api-key
+  # Key inside the Secret that holds the API key.
+  key: api-key
+
+# Let's Encrypt ClusterIssuers that use this webhook. Nothing is created while
+# email is empty, so you can also write your own issuers. When set, the chart
+# creates the enabled issuers with the right groupName, solverName and Secret.
+letsencrypt:
+  # Contact address for your Let's Encrypt account (expiry notices).
+  email: ""
+  # TTL in seconds of the _acme-challenge TXT record.
+  ttl: 300
+  staging:
+    enabled: true
+    name: letsencrypt-staging
+  production:
+    enabled: true
+    name: letsencrypt-prod
 
 # Zone write coordination. The mijn.host API replaces the whole zone on every
 # write and can return stale reads, so the webhook serializes writes per zone
@@ -38,7 +64,8 @@ zone:
   # How long one request waits for the zone lock before failing (cert-manager
   # retries). The apiserver cuts webhook requests at 60s, keep this well below.
   lockWaitTimeout: 25s
-  # After this an unreleased lock (crashed pod) is taken over.
+  # After this an unreleased lock (crashed pod) is taken over. The holder stops
+  # working 10s before this, so no two pods ever write a zone at once. Min 20s.
   lockDuration: 60s
   # Change check between read and write using the zone's SOA serial from the
   # authoritative nameservers. If the zone changed after the webhook read it
@@ -89,7 +116,28 @@ readinessProbe:
   timeoutSeconds: 3
   failureThreshold: 2
 
-resources: {}
+# Measured: about 25Mi and 5m CPU per replica.
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+
+# The image's user is "nonroot" (65532). runAsNonRoot can only verify a
+# numeric user, hence the explicit IDs.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
 
 nodeSelector: {}
 tolerations: []

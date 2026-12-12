@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/sircuri/cert-manager-webhook-mijn-host/zone"
 )
 
 // Settings holds runtime configuration read from the environment. The Helm
@@ -51,9 +53,9 @@ func loadSettings() (Settings, error) {
 		Namespace:       os.Getenv("POD_NAMESPACE"),
 		OwnAcmeRecords:  true,
 		SweepInterval:   15 * time.Minute,
-		MaxRecordAge:    24 * time.Hour,
-		LockWaitTimeout: 25 * time.Second,
-		LockDuration:    60 * time.Second,
+		MaxRecordAge:    zone.DefaultMaxRecordAge,
+		LockWaitTimeout: zone.DefaultLockWaitTimeout,
+		LockDuration:    zone.DefaultLockDuration,
 		TriggerContext:  true,
 		SerialCheck:     serialCheckBestEffort,
 	}
@@ -84,6 +86,9 @@ func loadSettings() (Settings, error) {
 	}
 	if s.LockDuration, err = envDuration("MIJN_HOST_LOCK_DURATION", s.LockDuration); err != nil {
 		return s, err
+	}
+	if s.LockDuration < 2*zone.LockMargin {
+		return s, fmt.Errorf("MIJN_HOST_LOCK_DURATION: %s is too short, use at least %s", s.LockDuration, 2*zone.LockMargin)
 	}
 	if s.TriggerContext, err = envBool("MIJN_HOST_TRIGGER_CONTEXT", s.TriggerContext); err != nil {
 		return s, err

@@ -2,6 +2,8 @@ package zone
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -16,8 +18,11 @@ import (
 const (
 	managedByLabel = "app.kubernetes.io/managed-by"
 	managedByValue = "mijn-host-webhook"
-	zoneLabel      = "mijn-host.vanefferenonline.nl/zone"
-	zoneAnnotation = "mijn-host.vanefferenonline.nl/zone-name"
+	zoneLabel      = "mijn-host.nextstackit.nl/zone"
+	zoneAnnotation = "mijn-host.nextstackit.nl/zone-name"
+	// Before 0.7 the keys used another domain. ConfigMaps written by an
+	// older version carry this annotation until their next save.
+	legacyZoneAnnotation = "mijn-host.vanefferenonline.nl/zone-name"
 	stateKey       = "state"
 )
 
@@ -34,12 +39,11 @@ func (r SecretRef) String() string { return r.Namespace + "/" + r.Name + "[" + r
 
 // Record is one challenge TXT record the webhook wants present in a zone.
 type Record struct {
-	Name         string    `json:"name"` // absolute, with trailing dot
-	Value        string    `json:"value"`
-	TTL          int       `json:"ttl"`
-	AddedAt      time.Time `json:"addedAt"`
-	ChallengeUID string    `json:"challengeUID,omitempty"`
-	DNSName      string    `json:"dnsName,omitempty"`
+	Name    string    `json:"name"` // absolute, with trailing dot
+	Value   string    `json:"value"`
+	TTL     int       `json:"ttl"`
+	AddedAt time.Time `json:"addedAt"`
+	DNSName string    `json:"dnsName,omitempty"`
 }
 
 // State is the durable per-zone desired state.
@@ -111,6 +115,11 @@ func (s *ConfigMapStore) Load(ctx context.Context, zone string) (*Handle, error)
 	if err != nil {
 		return nil, fmt.Errorf("load state for zone %s: %w", zone, err)
 	}
+	// ObjectName maps "a-b.nl" and "a.b.nl" to the same name. Refuse to
+	// mix the challenge records of two zones in one ConfigMap.
+	if owner := zoneOf(cm); owner != "" && !strings.EqualFold(owner, zone) {
+		return nil, fmt.Errorf("zone %s: configmap %s already holds the state of zone %s; two zones with names that only differ in dots and hyphens cannot both be used", zone, cm.Name, owner)
+	}
 	h := &Handle{resourceVersion: cm.ResourceVersion, exists: true}
 	if raw := cm.Data[stateKey]; raw != "" {
 		if err := json.Unmarshal([]byte(raw), &h.State); err != nil {
@@ -135,7 +144,7 @@ func (s *ConfigMapStore) Save(ctx context.Context, h *Handle) error {
 			Namespace: s.namespace,
 			Labels: map[string]string{
 				managedByLabel: managedByValue,
-				zoneLabel:      strings.TrimPrefix(name, "mijn-host-zone-"),
+				zoneLabel:      labelValue(strings.TrimPrefix(name, objectNamePrefix)),
 			},
 			Annotations:     map[string]string{zoneAnnotation: h.State.Zone},
 			ResourceVersion: h.resourceVersion,
@@ -158,17 +167,35 @@ func (s *ConfigMapStore) Save(ctx context.Context, h *Handle) error {
 	return nil
 }
 
-// ListZones returns every zone that has state, from the ConfigMap labels.
+// labelValue fits v into the 63 characters a label value may have. A
+// shortened value ends in a hash of the full one so it stays unique.
+func labelValue(v string) string {
+	if len(v) <= 63 {
+		return v
+	}
+	sum := sha256.Sum256([]byte(v))
+	return strings.TrimRight(v[:54], "-") + "-" + hex.EncodeToString(sum[:4])
+}
+
+// zoneOf returns the zone a state ConfigMap belongs to.
+func zoneOf(cm *corev1.ConfigMap) string {
+	if z := cm.Annotations[zoneAnnotation]; z != "" {
+		return z
+	}
+	return cm.Annotations[legacyZoneAnnotation]
+}
+
+// ListZones returns every zone that has state, from the ConfigMap annotations.
 func (s *ConfigMapStore) ListZones(ctx context.Context) ([]string, error) {
 	list, err := s.client.CoreV1().ConfigMaps(s.namespace).List(ctx, metav1.ListOptions{
-		LabelSelector: managedByLabel + "=" + managedByValue + "," + zoneLabel,
+		LabelSelector: managedByLabel + "=" + managedByValue,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list zone state: %w", err)
 	}
 	zones := make([]string, 0, len(list.Items))
 	for _, cm := range list.Items {
-		if z := cm.Annotations[zoneAnnotation]; z != "" {
+		if z := zoneOf(&cm); z != "" {
 			zones = append(zones, z)
 		}
 	}

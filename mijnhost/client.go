@@ -43,11 +43,7 @@ type Client struct {
 
 // NewClient creates a client for the given API key.
 func NewClient(apiKey string) *Client {
-	return &Client{
-		baseURL: defaultBaseURL,
-		apiKey:  apiKey,
-		http:    &http.Client{Timeout: 30 * time.Second},
-	}
+	return NewClientWithBaseURL(apiKey, defaultBaseURL, nil)
 }
 
 // NewClientWithBaseURL creates a client against a custom API base URL. Used
@@ -63,6 +59,10 @@ type apiStatus struct {
 	Status            int    `json:"status"`
 	StatusDescription string `json:"status_description"`
 }
+
+// statusError is implemented by every response type through its embedded
+// apiStatus, so do can check the status the API reports in the body.
+type statusError interface{ err() error }
 
 func (s apiStatus) err() error {
 	if s.Status >= 200 && s.Status < 300 {
@@ -83,9 +83,6 @@ func (c *Client) GetRecords(ctx context.Context, zone string) ([]DNSRecord, erro
 		} `json:"data"`
 	}
 	err := c.do(ctx, http.MethodGet, c.dnsPath(zone), nil, &resp)
-	if err == nil {
-		err = resp.err()
-	}
 	if err != nil {
 		log.Error(err, "mijn.host GET failed", "zone", zone, "duration", time.Since(start).Round(time.Millisecond))
 		return nil, fmt.Errorf("get records for zone %s: %w", zone, err)
@@ -108,9 +105,6 @@ func (c *Client) PutRecords(ctx context.Context, zone string, records []DNSRecor
 	}
 	var resp apiStatus
 	err = c.do(ctx, http.MethodPut, c.dnsPath(zone), bytes.NewReader(body), &resp)
-	if err == nil {
-		err = resp.err()
-	}
 	if err != nil {
 		log.Error(err, "mijn.host PUT failed", "zone", zone, "records", len(records), "duration", time.Since(start).Round(time.Millisecond))
 		return fmt.Errorf("put records for zone %s: %w", zone, err)
@@ -132,9 +126,6 @@ func (c *Client) ListDomains(ctx context.Context) ([]string, error) {
 		} `json:"data"`
 	}
 	err := c.do(ctx, http.MethodGet, "domains", nil, &resp)
-	if err == nil {
-		err = resp.err()
-	}
 	if err != nil {
 		return nil, fmt.Errorf("list domains: %w", err)
 	}
@@ -145,10 +136,18 @@ func (c *Client) ListDomains(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
+// ChallengePrefix is the label ACME DNS-01 challenge records live under.
+const ChallengePrefix = "_acme-challenge."
+
+// IsChallengeRecord reports whether r is an ACME DNS-01 challenge record.
+func IsChallengeRecord(r DNSRecord) bool {
+	return r.Type == "TXT" && strings.HasPrefix(r.Name, ChallengePrefix)
+}
+
 func countChallengeRecords(records []DNSRecord) int {
 	n := 0
 	for _, r := range records {
-		if r.Type == "TXT" && strings.HasPrefix(r.Name, "_acme-challenge.") {
+		if IsChallengeRecord(r) {
 			n++
 		}
 	}
@@ -191,5 +190,11 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader, ou
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return err
+	}
+	if s, ok := out.(statusError); ok {
+		return s.err()
+	}
+	return nil
 }

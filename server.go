@@ -26,6 +26,9 @@ import (
 // a listable REST handler so the APIService advertises LIST in addition to
 // CREATE. Without this, kube-controller-manager's garbage collector LISTs every
 // discovered resource roughly once per minute and produces 405 spam in the logs.
+//
+// Because this is a copy, compare it with cert-manager's
+// pkg/acme/webhook/cmd (RunWebhookServer and server/) after every cert-manager upgrade in go.mod.
 func runWebhookServer(ctx context.Context, groupName string, solver webhook.Solver) error {
 	logs.InitLogs()
 	defer logs.FlushLogs()

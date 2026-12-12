@@ -53,7 +53,7 @@ func newTestEnvWith(t *testing.T, opts Options, initial ...mijnhost.DNSRecord) *
 }
 
 func request(name, value string) Request {
-	return Request{Zone: testZone + ".", Name: name, Value: value, TTL: 300, ChallengeUID: "uid-" + value, DNSName: strings.TrimPrefix(name, "_acme-challenge."), APIKeySecretRef: testSecret}
+	return Request{Zone: testZone + ".", Name: name, Value: value, TTL: 300, DNSName: strings.TrimPrefix(name, "_acme-challenge."), APIKeySecretRef: testSecret}
 }
 
 func (e *testEnv) desired(t *testing.T) []string {
@@ -78,7 +78,7 @@ func TestPresent_WritesRecordAndStoresState(t *testing.T) {
 		t.Fatalf("desired = %v", got)
 	}
 	h, _ := e.store.Load(context.Background(), testZone)
-	if h.State.APIKeySecretRef != testSecret || h.State.Records[0].ChallengeUID != "uid-aaa" {
+	if h.State.APIKeySecretRef != testSecret {
 		t.Fatalf("state = %+v", h.State)
 	}
 }
@@ -504,5 +504,68 @@ func TestCleanUp_UnknownRecordIsNotRemembered(t *testing.T) {
 	}
 	if err := e.rec.Present(ctx, request("_acme-challenge.example.nl", "bbb")); err != nil {
 		t.Fatalf("present waited for a record that was never ours: %v", err)
+	}
+}
+
+// blockingDNS answers nothing until its context ends, like a hanging API.
+type blockingDNS struct{}
+
+func (blockingDNS) GetRecords(ctx context.Context, _ string) ([]mijnhost.DNSRecord, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func (blockingDNS) PutRecords(ctx context.Context, _ string, _ []mijnhost.DNSRecord) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestReconcile_StopsBeforeTheLockCanExpire(t *testing.T) {
+	e := newTestEnvWith(t, Options{OwnAcmeRecords: true, MaxHold: 50 * time.Millisecond})
+	e.rec.newAPI = func(string) DNSAPI { return blockingDNS{} }
+
+	start := time.Now()
+	err := e.rec.Present(context.Background(), request("_acme-challenge.example.nl", "v1"))
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want deadline exceeded", err)
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("reconcile held the lock for %s", took)
+	}
+}
+
+// With cnameStrategy: Follow, _acme-challenge.example.com is a CNAME to a
+// name in another zone, and cert-manager asks for the record there. That
+// name does not start with _acme-challenge, but the webhook still owns it.
+func TestFollowedCNAME_RecordIsWrittenOnceAndRemoved(t *testing.T) {
+	e := newTestEnv(t, recA)
+	req := request("example.com.acme.example.nl", "aaa")
+	target := mijnhost.DNSRecord{Type: "TXT", Name: "example.com.acme.example.nl.", Value: "aaa", TTL: 300}
+
+	for i := 0; i < 2; i++ {
+		if err := e.rec.Present(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if e.dns.puts != 1 || len(e.dns.zones[testZone]) != 2 {
+		t.Fatalf("after two presents: puts=%d zone=%+v", e.dns.puts, e.dns.zones[testZone])
+	}
+
+	if err := e.rec.CleanUp(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if e.dns.has(testZone, target) || !e.dns.has(testZone, recA) {
+		t.Fatalf("zone after cleanup = %+v", e.dns.zones[testZone])
+	}
+
+	// A stale read that still shows the removed record must not bring it
+	// back when the next challenge for another name is written.
+	e.dns.snapshot[testZone] = []mijnhost.DNSRecord{recA, target}
+	e.dns.stale = 1
+	if err := e.rec.Present(context.Background(), request("_acme-challenge.example.nl", "bbb")); err != nil {
+		t.Fatal(err)
+	}
+	if e.dns.has(testZone, target) {
+		t.Fatalf("removed record came back: %+v", e.dns.zones[testZone])
 	}
 }
