@@ -63,3 +63,10 @@ func TestLoadConfig_EmptyJSON(t *testing.T) {
 		t.Fatal("expected error for empty JSON")
 	}
 }
+
+func TestLoadConfig_NegativeTTL(t *testing.T) {
+	_, err := loadConfig(&extapi.JSON{Raw: []byte(`{"ttl":-1,"apiKeySecretRef":{"name":"s","key":"k"}}`)})
+	if err == nil {
+		t.Fatal("expected error for negative ttl")
+	}
+}

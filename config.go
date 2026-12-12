@@ -37,6 +37,9 @@ func loadConfig(cfgJSON *extapi.JSON) (Config, error) {
 	if cfg.TTL == 0 {
 		cfg.TTL = defaultTTL
 	}
+	if cfg.TTL < 0 {
+		return cfg, fmt.Errorf("ttl must be positive, got %d", cfg.TTL)
+	}
 
 	if cfg.APIKeySecretRef.Name == "" {
 		return cfg, fmt.Errorf("apiKeySecretRef.name is required")
