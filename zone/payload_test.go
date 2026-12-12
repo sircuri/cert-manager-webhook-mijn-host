@@ -29,7 +29,7 @@ func TestIsChallengeRecord(t *testing.T) {
 
 func TestComputePayload_PassesNonChallengeRecordsThrough(t *testing.T) {
 	api := []mijnhost.DNSRecord{recA, recMX, recSPF, recDKIM}
-	payload, diff := ComputePayload(api, []mijnhost.DNSRecord{chalA}, nil, true)
+	payload, diff := ComputePayload(api, []mijnhost.DNSRecord{chalA}, nil, nil, true)
 
 	if !equalStrings(Describe(payload), Describe(append(api, chalA))) {
 		t.Fatalf("payload = %v", Describe(payload))
@@ -41,7 +41,7 @@ func TestComputePayload_PassesNonChallengeRecordsThrough(t *testing.T) {
 
 func TestComputePayload_NoWriteWhenInSync(t *testing.T) {
 	api := []mijnhost.DNSRecord{recA, chalA, chalB}
-	_, diff := ComputePayload(api, []mijnhost.DNSRecord{chalB, chalA}, nil, true)
+	_, diff := ComputePayload(api, []mijnhost.DNSRecord{chalB, chalA}, nil, nil, true)
 	if diff.Changed() {
 		t.Fatalf("expected no change, diff = %+v", diff)
 	}
@@ -53,7 +53,7 @@ func TestComputePayload_NoWriteWhenInSync(t *testing.T) {
 func TestComputePayload_TTLDifferenceIsNotAChange(t *testing.T) {
 	inAPI := chalA
 	inAPI.TTL = 600
-	_, diff := ComputePayload([]mijnhost.DNSRecord{inAPI}, []mijnhost.DNSRecord{chalA}, nil, true)
+	_, diff := ComputePayload([]mijnhost.DNSRecord{inAPI}, []mijnhost.DNSRecord{chalA}, nil, nil, true)
 	if diff.Changed() {
 		t.Fatalf("TTL-only difference should not trigger a write, diff = %+v", diff)
 	}
@@ -62,7 +62,7 @@ func TestComputePayload_TTLDifferenceIsNotAChange(t *testing.T) {
 func TestComputePayload_StaleReadMissingOurRecordIsRestored(t *testing.T) {
 	// API view predates our earlier write of chalA. Desired still lists it.
 	api := []mijnhost.DNSRecord{recA}
-	payload, diff := ComputePayload(api, []mijnhost.DNSRecord{chalA, chalB}, nil, true)
+	payload, diff := ComputePayload(api, []mijnhost.DNSRecord{chalA, chalB}, nil, nil, true)
 	if !equalStrings(Describe(payload), Describe([]mijnhost.DNSRecord{recA, chalA, chalB})) {
 		t.Fatalf("payload = %v", Describe(payload))
 	}
@@ -74,7 +74,7 @@ func TestComputePayload_StaleReadMissingOurRecordIsRestored(t *testing.T) {
 func TestComputePayload_StaleReadShowingRemovedRecordDropsIt(t *testing.T) {
 	// We removed chalA earlier; the API still shows it. It must not come back.
 	api := []mijnhost.DNSRecord{recA, chalA, chalB}
-	payload, diff := ComputePayload(api, []mijnhost.DNSRecord{chalB}, nil, true)
+	payload, diff := ComputePayload(api, []mijnhost.DNSRecord{chalB}, nil, nil, true)
 	if !equalStrings(Describe(payload), Describe([]mijnhost.DNSRecord{recA, chalB})) {
 		t.Fatalf("payload = %v", Describe(payload))
 	}
@@ -85,7 +85,7 @@ func TestComputePayload_StaleReadShowingRemovedRecordDropsIt(t *testing.T) {
 
 func TestComputePayload_OwnAllRemovesLeftovers(t *testing.T) {
 	api := []mijnhost.DNSRecord{recA, chalOld}
-	payload, diff := ComputePayload(api, nil, nil, true)
+	payload, diff := ComputePayload(api, nil, nil, nil, true)
 	if !equalStrings(Describe(payload), Describe([]mijnhost.DNSRecord{recA})) {
 		t.Fatalf("payload = %v", Describe(payload))
 	}
@@ -96,7 +96,7 @@ func TestComputePayload_OwnAllRemovesLeftovers(t *testing.T) {
 
 func TestComputePayload_NotOwnAllKeepsForeignRecords(t *testing.T) {
 	api := []mijnhost.DNSRecord{recA, chalOld}
-	payload, diff := ComputePayload(api, []mijnhost.DNSRecord{chalA}, nil, false)
+	payload, diff := ComputePayload(api, []mijnhost.DNSRecord{chalA}, nil, nil, false)
 	if !equalStrings(Describe(payload), Describe([]mijnhost.DNSRecord{recA, chalOld, chalA})) {
 		t.Fatalf("payload = %v", Describe(payload))
 	}
@@ -107,7 +107,7 @@ func TestComputePayload_NotOwnAllKeepsForeignRecords(t *testing.T) {
 
 func TestComputePayload_NotOwnAllStillRemovesExplicitly(t *testing.T) {
 	api := []mijnhost.DNSRecord{recA, chalA, chalOld}
-	payload, diff := ComputePayload(api, nil, []Key{{chalA.Name, chalA.Value}}, false)
+	payload, diff := ComputePayload(api, nil, []Key{{chalA.Name, chalA.Value}}, nil, false)
 	if !equalStrings(Describe(payload), Describe([]mijnhost.DNSRecord{recA, chalOld})) {
 		t.Fatalf("payload = %v", Describe(payload))
 	}
@@ -118,7 +118,7 @@ func TestComputePayload_NotOwnAllStillRemovesExplicitly(t *testing.T) {
 
 func TestComputePayload_CollapsesDuplicates(t *testing.T) {
 	api := []mijnhost.DNSRecord{chalA, chalA}
-	payload, diff := ComputePayload(api, []mijnhost.DNSRecord{chalA, chalA}, nil, true)
+	payload, diff := ComputePayload(api, []mijnhost.DNSRecord{chalA, chalA}, nil, nil, true)
 	if len(payload) != 1 {
 		t.Fatalf("payload = %v", Describe(payload))
 	}
@@ -200,7 +200,7 @@ func TestComputePayload_NeverTouchesNonChallengeRecords(t *testing.T) {
 	}
 	for _, sc := range scenarios {
 		t.Run(sc.name, func(t *testing.T) {
-			payload, _ := ComputePayload(api, sc.desired, sc.remove, sc.ownAll)
+			payload, _ := ComputePayload(api, sc.desired, sc.remove, nil, sc.ownAll)
 			var got []mijnhost.DNSRecord
 			for _, r := range payload {
 				if !IsChallengeRecord(r) {

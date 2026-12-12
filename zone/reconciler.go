@@ -264,7 +264,7 @@ func (r *Reconciler) reconcile(ctx context.Context, op, zone string, secretRef *
 		if err != nil {
 			return err
 		}
-		payload, diff := ComputePayload(current, desired, remove, r.opts.OwnAcmeRecords)
+		payload, diff := ComputePayload(current, desired, remove, removedKeys(h.State), r.opts.OwnAcmeRecords)
 		if !diff.Changed() {
 			log.Info("zone in sync, no write needed", "challengeRecords", diff.Kept, "serial", before)
 			return nil
@@ -346,6 +346,15 @@ func (r *Reconciler) dropForgottenRemovals(st *State) {
 		}
 	}
 	st.Removed = kept
+}
+
+// removedKeys lists the records CleanUp took away and still remembers.
+func removedKeys(st State) []Key {
+	out := make([]Key, 0, len(st.Removed))
+	for _, rm := range st.Removed {
+		out = append(out, Key{Name: rm.Name, Value: rm.Value})
+	}
+	return out
 }
 
 func desiredRecords(st State) []mijnhost.DNSRecord {

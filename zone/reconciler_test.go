@@ -533,3 +533,39 @@ func TestReconcile_StopsBeforeTheLockCanExpire(t *testing.T) {
 		t.Fatalf("reconcile held the lock for %s", took)
 	}
 }
+
+// With cnameStrategy: Follow, _acme-challenge.example.com is a CNAME to a
+// name in another zone, and cert-manager asks for the record there. That
+// name does not start with _acme-challenge, but the webhook still owns it.
+func TestFollowedCNAME_RecordIsWrittenOnceAndRemoved(t *testing.T) {
+	e := newTestEnv(t, recA)
+	req := request("example.com.acme.example.nl", "aaa")
+	target := mijnhost.DNSRecord{Type: "TXT", Name: "example.com.acme.example.nl.", Value: "aaa", TTL: 300}
+
+	for i := 0; i < 2; i++ {
+		if err := e.rec.Present(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if e.dns.puts != 1 || len(e.dns.zones[testZone]) != 2 {
+		t.Fatalf("after two presents: puts=%d zone=%+v", e.dns.puts, e.dns.zones[testZone])
+	}
+
+	if err := e.rec.CleanUp(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if e.dns.has(testZone, target) || !e.dns.has(testZone, recA) {
+		t.Fatalf("zone after cleanup = %+v", e.dns.zones[testZone])
+	}
+
+	// A stale read that still shows the removed record must not bring it
+	// back when the next challenge for another name is written.
+	e.dns.snapshot[testZone] = []mijnhost.DNSRecord{recA, target}
+	e.dns.stale = 1
+	if err := e.rec.Present(context.Background(), request("_acme-challenge.example.nl", "bbb")); err != nil {
+		t.Fatal(err)
+	}
+	if e.dns.has(testZone, target) {
+		t.Fatalf("removed record came back: %+v", e.dns.zones[testZone])
+	}
+}

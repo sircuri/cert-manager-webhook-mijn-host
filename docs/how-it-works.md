@@ -42,6 +42,11 @@ a managed zone, another ACME client that uses the same zone would have its
 records removed. Set `zone.ownAcmeRecords=false` in that case; leftovers are
 then no longer cleaned up.
 
+With cert-manager's `cnameStrategy: Follow`, the challenge record lives
+under the CNAME target, which can have any name. The webhook treats such a
+record as its own only when name and value match exactly what it wrote, so
+other records under that name are never touched.
+
 Inspect the state:
 
 ```bash
