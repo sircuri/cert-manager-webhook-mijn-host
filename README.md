@@ -91,7 +91,7 @@ You do not have to give the chart your API key or let it create issuers.
   solvers:
     - dns01:
         webhook:
-          groupName: acme.mijn-host.vanefferenonline.nl
+          groupName: acme.mijn-host.nextstackit.nl
           solverName: mijn-host
           config:
             apiKeySecretRef:
@@ -137,7 +137,7 @@ kubectl describe challenge -A
 - **`challenge request waiting`**: normal for a name plus its wildcard;
   cert-manager retries by itself.
 - **`failed calling webhook`** or Helm reporting the cluster as unreachable:
-  check `kubectl get apiservice v1alpha1.acme.mijn-host.vanefferenonline.nl`.
+  check `kubectl get apiservice v1alpha1.acme.mijn-host.nextstackit.nl`.
   It must be `Available`. If not, check the webhook pods and its serving
   certificate: `kubectl get certificate -n cert-manager`.
 
@@ -149,7 +149,7 @@ You do not need to create any of this yourself.
 |----------|-------|---------|
 | Deployment (2 replicas), Service, ServiceAccount, PodDisruptionBudget | release namespace | The webhook itself. Two replicas, because while no replica runs, API discovery for the whole cluster fails. |
 | Issuer (self-signed) and Certificate | release namespace | TLS certificate between the Kubernetes API server and the webhook. |
-| APIService `v1alpha1.acme.mijn-host.vanefferenonline.nl` | cluster | Lets cert-manager call the webhook through the Kubernetes API. |
+| APIService `v1alpha1.acme.mijn-host.nextstackit.nl` | cluster | Lets cert-manager call the webhook through the Kubernetes API. |
 | Secret `mijn-host-api-key` | `cert-manager` | Only when `apiKey.value` is set. |
 | ClusterIssuers `letsencrypt-staging`, `letsencrypt-prod` | cluster | Only when `letsencrypt.email` is set. |
 | ClusterRole and binding `domain-solver` | cluster | Allows cert-manager to call the webhook. |
@@ -167,6 +167,7 @@ so `helm uninstall` leaves them behind. Remove them with:
 kubectl delete lease,configmap -n cert-manager -l app.kubernetes.io/managed-by=mijn-host-webhook
 ```
 
-[How it works](docs/how-it-works.md) explains the zone writes, the logs and
+Upgrading from 0.6? See [upgrading](docs/upgrading.md): the API group
+changed. [How it works](docs/how-it-works.md) explains the zone writes, the logs and
 the wait for a name plus its wildcard. To work on the code, see
 [CONTRIBUTING.md](CONTRIBUTING.md).

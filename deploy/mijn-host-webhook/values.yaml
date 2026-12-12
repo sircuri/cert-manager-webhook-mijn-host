@@ -1,4 +1,4 @@
-groupName: acme.mijn-host.vanefferenonline.nl
+groupName: acme.mijn-host.nextstackit.nl
 
 image:
   repository: ghcr.io/sircuri/cert-manager-webhook-mijn-host
