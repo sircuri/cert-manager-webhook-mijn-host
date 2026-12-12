@@ -1,0 +1,30 @@
+{{- if .Values.letsencrypt.email }}
+{{- $issuers := list }}
+{{- with .Values.letsencrypt.staging }}{{ if .enabled }}{{ $issuers = append $issuers (dict "name" .name "server" "https://acme-staging-v02.api.letsencrypt.org/directory") }}{{ end }}{{ end }}
+{{- with .Values.letsencrypt.production }}{{ if .enabled }}{{ $issuers = append $issuers (dict "name" .name "server" "https://acme-v2.api.letsencrypt.org/directory") }}{{ end }}{{ end }}
+{{- range $issuers }}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ .name }}
+  labels:
+    {{- include "mijn-host-webhook.labels" $ | nindent 4 }}
+spec:
+  acme:
+    email: {{ $.Values.letsencrypt.email | quote }}
+    server: {{ .server }}
+    privateKeySecretRef:
+      name: {{ .name }}-account-key
+    solvers:
+      - dns01:
+          webhook:
+            groupName: {{ $.Values.groupName }}
+            solverName: mijn-host
+            config:
+              apiKeySecretRef:
+                name: {{ include "mijn-host-webhook.apiKeySecretName" $ }}
+                key: {{ $.Values.apiKey.key }}
+              ttl: {{ $.Values.letsencrypt.ttl }}
+{{- end }}
+{{- end }}
