@@ -193,11 +193,13 @@ func TestGetAPIKey(t *testing.T) {
 	}
 }
 
-func TestTriggerContext_ResolvesCertificate(t *testing.T) {
+// With a ClusterIssuer the request carries cert-manager's namespace while the
+// Challenge, Order and Certificate live in the application's namespace.
+func TestTriggerContext_ResolvesCertificateInOtherNamespace(t *testing.T) {
 	order := &cmacme.Order{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "wildcard-example-1-123",
-			Namespace: "default",
+			Namespace: "apps",
 			Annotations: map[string]string{
 				"cert-manager.io/certificate-name": "wildcard-example",
 			},
@@ -207,10 +209,10 @@ func TestTriggerContext_ResolvesCertificate(t *testing.T) {
 	challenge := &cmacme.Challenge{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:            "wildcard-example-1-123-456",
-			Namespace:       "default",
+			Namespace:       "apps",
 			OwnerReferences: []metav1.OwnerReference{{Kind: "Order", Name: order.Name}},
 		},
-		Spec: cmacme.ChallengeSpec{DNSName: "example.com", Key: "k", Wildcard: true, IssuerRef: cmmeta.IssuerReference{Name: "letsencrypt-prod"}},
+		Spec: cmacme.ChallengeSpec{DNSName: "example.com", Key: "k", Wildcard: true, IssuerRef: cmmeta.IssuerReference{Kind: "ClusterIssuer", Name: "letsencrypt-prod"}},
 	}
 	// Same DNS name, different key: another challenge for the same domain
 	// (e.g. the apex challenge of a wildcard order) must not be matched.
@@ -221,12 +223,14 @@ func TestTriggerContext_ResolvesCertificate(t *testing.T) {
 	solver := newTestSolver(&fakeHandler{})
 	solver.cmClient = cmfake.NewSimpleClientset(order, other, challenge)
 
-	fields := solver.triggerContext(context.Background(), challengeRequest("example.com.", "_acme-challenge.example.com.", "k", validConfig()))
+	req := challengeRequest("example.com.", "_acme-challenge.example.com.", "k", validConfig())
+	req.ResourceNamespace = "cert-manager"
+	fields := solver.triggerContext(context.Background(), req)
 	got := map[string]any{}
 	for i := 0; i+1 < len(fields); i += 2 {
 		got[fields[i].(string)] = fields[i+1]
 	}
-	if got["certificate"] != "default/wildcard-example" || got["order"] != order.Name || got["challenge"] != challenge.Name || got["wildcard"] != true || got["issuer"] != "letsencrypt-prod" {
+	if got["certificate"] != "apps/wildcard-example" || got["order"] != order.Name || got["challenge"] != "apps/"+challenge.Name || got["wildcard"] != true || got["issuer"] != "ClusterIssuer/letsencrypt-prod" {
 		t.Fatalf("fields = %v", got)
 	}
 }

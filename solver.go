@@ -168,7 +168,9 @@ func (s *mijnHostSolver) handle(ch *v1alpha1.ChallengeRequest, action string, op
 // is logged at debug level and the request proceeds without those fields.
 //
 // cert-manager does not fill the request's UID, so the Challenge is matched
-// on DNS name plus key, which together identify one challenge.
+// on DNS name plus key, which together identify one challenge. The search
+// covers all namespaces: for a ClusterIssuer the request's ResourceNamespace
+// is cert-manager's own namespace, not the namespace of the Certificate.
 func (s *mijnHostSolver) triggerContext(ctx context.Context, ch *v1alpha1.ChallengeRequest) []any {
 	if s.cmClient == nil {
 		return nil
@@ -177,19 +179,20 @@ func (s *mijnHostSolver) triggerContext(ctx context.Context, ch *v1alpha1.Challe
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	challenges, err := s.cmClient.AcmeV1().Challenges(ch.ResourceNamespace).List(ctx, metav1.ListOptions{})
+	challenges, err := s.cmClient.AcmeV1().Challenges(metav1.NamespaceAll).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		log.Info("trigger context unavailable", "reason", err.Error())
 		return nil
 	}
 	var fields []any
-	var orderName string
+	var orderName, namespace string
 	for i := range challenges.Items {
 		c := &challenges.Items[i]
 		if c.Spec.DNSName != ch.DNSName || c.Spec.Key != ch.Key {
 			continue
 		}
-		fields = append(fields, "challenge", c.Name, "wildcard", c.Spec.Wildcard, "issuer", c.Spec.IssuerRef.Name)
+		namespace = c.Namespace
+		fields = append(fields, "challenge", namespace+"/"+c.Name, "wildcard", c.Spec.Wildcard, "issuer", c.Spec.IssuerRef.Kind+"/"+c.Spec.IssuerRef.Name)
 		for _, o := range c.OwnerReferences {
 			if o.Kind == "Order" {
 				orderName = o.Name
@@ -202,7 +205,7 @@ func (s *mijnHostSolver) triggerContext(ctx context.Context, ch *v1alpha1.Challe
 	}
 	fields = append(fields, "order", orderName)
 
-	order, err := s.cmClient.AcmeV1().Orders(ch.ResourceNamespace).Get(ctx, orderName, metav1.GetOptions{})
+	order, err := s.cmClient.AcmeV1().Orders(namespace).Get(ctx, orderName, metav1.GetOptions{})
 	if err != nil {
 		log.Info("trigger context: order lookup failed", "order", orderName, "reason", err.Error())
 		return fields
@@ -213,7 +216,7 @@ func (s *mijnHostSolver) triggerContext(ctx context.Context, ch *v1alpha1.Challe
 		}
 	}
 	if cert := order.Annotations["cert-manager.io/certificate-name"]; cert != "" {
-		fields = append(fields, "certificate", ch.ResourceNamespace+"/"+cert)
+		fields = append(fields, "certificate", namespace+"/"+cert)
 	}
 	return fields
 }
