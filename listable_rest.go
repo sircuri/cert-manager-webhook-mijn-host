@@ -127,7 +127,7 @@ func getOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 
 // listableREST wraps challengepayload.REST so the generic apiserver also
 // registers GET (list) routes for the resource. List always returns an empty
-// collection — ChallengePayload is a synthetic RPC-style resource with no
+// collection: ChallengePayload is a synthetic RPC-style resource with no
 // actual storage, so there is nothing to enumerate.
 type listableREST struct {
 	*challengepayload.REST
