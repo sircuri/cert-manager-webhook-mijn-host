@@ -145,10 +145,18 @@ func (c *Client) ListDomains(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
+// ChallengePrefix is the label ACME DNS-01 challenge records live under.
+const ChallengePrefix = "_acme-challenge."
+
+// IsChallengeRecord reports whether r is an ACME DNS-01 challenge record.
+func IsChallengeRecord(r DNSRecord) bool {
+	return r.Type == "TXT" && strings.HasPrefix(r.Name, ChallengePrefix)
+}
+
 func countChallengeRecords(records []DNSRecord) int {
 	n := 0
 	for _, r := range records {
-		if r.Type == "TXT" && strings.HasPrefix(r.Name, "_acme-challenge.") {
+		if IsChallengeRecord(r) {
 			n++
 		}
 	}
