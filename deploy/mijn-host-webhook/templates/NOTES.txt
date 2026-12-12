@@ -1,0 +1,44 @@
+{{- $secret := include "mijn-host-webhook.apiKeySecretName" . -}}
+mijn.host webhook {{ .Chart.AppVersion }} is installed in namespace {{ .Release.Namespace }}.
+
+WARNING: mijn.host cannot change a single DNS record. Every change uploads
+the whole zone again: all or nothing. Keep a copy of your DNS records.
+
+{{- if .Values.apiKey.value }}
+
+API key: Secret {{ .Values.certManager.namespace }}/{{ $secret }} was created by this chart.
+{{- else }}
+
+Next: create the API key Secret (apiKey.value was not set):
+
+  kubectl create secret generic {{ $secret }} -n {{ .Values.certManager.namespace }} \
+    --from-literal={{ .Values.apiKey.key }}=<your mijn.host API key>
+{{- end }}
+
+{{- if .Values.letsencrypt.email }}
+
+ClusterIssuers created:
+{{- if .Values.letsencrypt.staging.enabled }}
+  - {{ .Values.letsencrypt.staging.name }} (Let's Encrypt staging, test with this first)
+{{- end }}
+{{- if .Values.letsencrypt.production.enabled }}
+  - {{ .Values.letsencrypt.production.name }}
+{{- end }}
+{{- else }}
+
+No ClusterIssuer was created (letsencrypt.email is empty). Use this solver
+in your own ClusterIssuer:
+
+  solvers:
+    - dns01:
+        webhook:
+          groupName: {{ .Values.groupName }}
+          solverName: mijn-host
+          config:
+            apiKeySecretRef:
+              name: {{ $secret }}
+              key: {{ .Values.apiKey.key }}
+{{- end }}
+
+Follow the webhook:
+  kubectl logs -n {{ .Release.Namespace }} -l app.kubernetes.io/name={{ include "mijn-host-webhook.name" . }} --prefix -f
