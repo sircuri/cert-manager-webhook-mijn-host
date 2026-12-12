@@ -30,6 +30,21 @@ apiKey:
   # Key inside the Secret that holds the API key.
   key: api-key
 
+# Let's Encrypt ClusterIssuers that use this webhook. Nothing is created while
+# email is empty, so you can also write your own issuers. When set, the chart
+# creates the enabled issuers with the right groupName, solverName and Secret.
+letsencrypt:
+  # Contact address for your Let's Encrypt account (expiry notices).
+  email: ""
+  # TTL in seconds of the _acme-challenge TXT record.
+  ttl: 300
+  staging:
+    enabled: true
+    name: letsencrypt-staging
+  production:
+    enabled: true
+    name: letsencrypt-prod
+
 # Zone write coordination. The mijn.host API replaces the whole zone on every
 # write and can return stale reads, so the webhook serializes writes per zone
 # across all replicas (a Lease per zone) and keeps the challenge records it
