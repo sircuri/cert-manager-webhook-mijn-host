@@ -68,7 +68,7 @@ Self-signed certificate name.
 
 {{/*
 Name of the Secret holding the API key. The top-level secretName value is
-the pre-0.7 spelling and still wins when set.
+the pre-1.0 spelling and still wins when set.
 */}}
 {{- define "mijn-host-webhook.apiKeySecretName" -}}
 {{- .Values.secretName | default .Values.apiKey.secretName }}
