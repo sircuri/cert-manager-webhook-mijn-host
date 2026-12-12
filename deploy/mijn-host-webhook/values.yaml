@@ -116,7 +116,13 @@ readinessProbe:
   timeoutSeconds: 3
   failureThreshold: 2
 
-resources: {}
+# Measured: about 25Mi and 5m CPU per replica.
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
 
 # The image's user is "nonroot" (65532). runAsNonRoot can only verify a
 # numeric user, hence the explicit IDs.
