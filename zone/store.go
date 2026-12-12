@@ -36,12 +36,11 @@ func (r SecretRef) String() string { return r.Namespace + "/" + r.Name + "[" + r
 
 // Record is one challenge TXT record the webhook wants present in a zone.
 type Record struct {
-	Name         string    `json:"name"` // absolute, with trailing dot
-	Value        string    `json:"value"`
-	TTL          int       `json:"ttl"`
-	AddedAt      time.Time `json:"addedAt"`
-	ChallengeUID string    `json:"challengeUID,omitempty"`
-	DNSName      string    `json:"dnsName,omitempty"`
+	Name    string    `json:"name"` // absolute, with trailing dot
+	Value   string    `json:"value"`
+	TTL     int       `json:"ttl"`
+	AddedAt time.Time `json:"addedAt"`
+	DNSName string    `json:"dnsName,omitempty"`
 }
 
 // State is the durable per-zone desired state.

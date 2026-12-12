@@ -24,7 +24,6 @@ type Request struct {
 	Name            string // FQDN of the TXT record, with or without trailing dot
 	Value           string
 	TTL             int
-	ChallengeUID    string
 	DNSName         string
 	APIKeySecretRef SecretRef
 }
@@ -127,12 +126,11 @@ func (r *Reconciler) Present(ctx context.Context, req Request) error {
 			}
 		}
 		st.Records = append(st.Records, Record{
-			Name:         name,
-			Value:        req.Value,
-			TTL:          req.TTL,
-			AddedAt:      r.opts.Now(),
-			ChallengeUID: req.ChallengeUID,
-			DNSName:      req.DNSName,
+			Name:    name,
+			Value:   req.Value,
+			TTL:     req.TTL,
+			AddedAt: r.opts.Now(),
+			DNSName: req.DNSName,
 		})
 		return nil
 	})

@@ -93,7 +93,6 @@ func TestPresent_TranslatesRequest(t *testing.T) {
 		Name:            "_acme-challenge.example.com.",
 		Value:           "token123",
 		TTL:             600,
-		ChallengeUID:    "uid-1",
 		DNSName:         "example.com",
 		APIKeySecretRef: zone.SecretRef{Namespace: "default", Name: "my-secret", Key: "api-key"},
 	}

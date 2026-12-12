@@ -53,7 +53,7 @@ func newTestEnvWith(t *testing.T, opts Options, initial ...mijnhost.DNSRecord) *
 }
 
 func request(name, value string) Request {
-	return Request{Zone: testZone + ".", Name: name, Value: value, TTL: 300, ChallengeUID: "uid-" + value, DNSName: strings.TrimPrefix(name, "_acme-challenge."), APIKeySecretRef: testSecret}
+	return Request{Zone: testZone + ".", Name: name, Value: value, TTL: 300, DNSName: strings.TrimPrefix(name, "_acme-challenge."), APIKeySecretRef: testSecret}
 }
 
 func (e *testEnv) desired(t *testing.T) []string {
@@ -78,7 +78,7 @@ func TestPresent_WritesRecordAndStoresState(t *testing.T) {
 		t.Fatalf("desired = %v", got)
 	}
 	h, _ := e.store.Load(context.Background(), testZone)
-	if h.State.APIKeySecretRef != testSecret || h.State.Records[0].ChallengeUID != "uid-aaa" {
+	if h.State.APIKeySecretRef != testSecret {
 		t.Fatalf("state = %+v", h.State)
 	}
 }
