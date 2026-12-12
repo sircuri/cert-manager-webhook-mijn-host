@@ -155,6 +155,8 @@ func AbsoluteName(name, zone string) string {
 	return name + "." + zone + "."
 }
 
+const objectNamePrefix = "mijn-host-zone-"
+
 // ObjectName derives a valid Kubernetes object name for a zone. Used for the
 // Lease and the ConfigMap so both can be found from the zone alone.
 func ObjectName(zone string) string {
@@ -167,5 +169,5 @@ func ObjectName(zone string) string {
 			b.WriteRune('-')
 		}
 	}
-	return "mijn-host-zone-" + strings.Trim(b.String(), "-")
+	return objectNamePrefix + strings.Trim(b.String(), "-")
 }

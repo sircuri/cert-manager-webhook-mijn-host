@@ -2,6 +2,8 @@ package zone
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -111,6 +113,11 @@ func (s *ConfigMapStore) Load(ctx context.Context, zone string) (*Handle, error)
 	if err != nil {
 		return nil, fmt.Errorf("load state for zone %s: %w", zone, err)
 	}
+	// ObjectName maps "a-b.nl" and "a.b.nl" to the same name. Refuse to
+	// mix the challenge records of two zones in one ConfigMap.
+	if owner := cm.Annotations[zoneAnnotation]; owner != "" && !strings.EqualFold(owner, zone) {
+		return nil, fmt.Errorf("zone %s: configmap %s already holds the state of zone %s; two zones with names that only differ in dots and hyphens cannot both be used", zone, cm.Name, owner)
+	}
 	h := &Handle{resourceVersion: cm.ResourceVersion, exists: true}
 	if raw := cm.Data[stateKey]; raw != "" {
 		if err := json.Unmarshal([]byte(raw), &h.State); err != nil {
@@ -135,7 +142,7 @@ func (s *ConfigMapStore) Save(ctx context.Context, h *Handle) error {
 			Namespace: s.namespace,
 			Labels: map[string]string{
 				managedByLabel: managedByValue,
-				zoneLabel:      strings.TrimPrefix(name, "mijn-host-zone-"),
+				zoneLabel:      labelValue(strings.TrimPrefix(name, objectNamePrefix)),
 			},
 			Annotations:     map[string]string{zoneAnnotation: h.State.Zone},
 			ResourceVersion: h.resourceVersion,
@@ -156,6 +163,16 @@ func (s *ConfigMapStore) Save(ctx context.Context, h *Handle) error {
 	h.resourceVersion = saved.ResourceVersion
 	h.exists = true
 	return nil
+}
+
+// labelValue fits v into the 63 characters a label value may have. A
+// shortened value ends in a hash of the full one so it stays unique.
+func labelValue(v string) string {
+	if len(v) <= 63 {
+		return v
+	}
+	sum := sha256.Sum256([]byte(v))
+	return strings.TrimRight(v[:54], "-") + "-" + hex.EncodeToString(sum[:4])
 }
 
 // ListZones returns every zone that has state, from the ConfigMap labels.
