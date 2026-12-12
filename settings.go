@@ -85,6 +85,9 @@ func loadSettings() (Settings, error) {
 	if s.LockDuration, err = envDuration("MIJN_HOST_LOCK_DURATION", s.LockDuration); err != nil {
 		return s, err
 	}
+	if s.LockDuration < 2*lockMargin {
+		return s, fmt.Errorf("MIJN_HOST_LOCK_DURATION: %s is too short, use at least %s", s.LockDuration, 2*lockMargin)
+	}
 	if s.TriggerContext, err = envBool("MIJN_HOST_TRIGGER_CONTEXT", s.TriggerContext); err != nil {
 		return s, err
 	}
