@@ -18,8 +18,11 @@ import (
 const (
 	managedByLabel = "app.kubernetes.io/managed-by"
 	managedByValue = "mijn-host-webhook"
-	zoneLabel      = "mijn-host.vanefferenonline.nl/zone"
-	zoneAnnotation = "mijn-host.vanefferenonline.nl/zone-name"
+	zoneLabel      = "mijn-host.nextstackit.nl/zone"
+	zoneAnnotation = "mijn-host.nextstackit.nl/zone-name"
+	// Before 0.7 the keys used another domain. ConfigMaps written by an
+	// older version carry this annotation until their next save.
+	legacyZoneAnnotation = "mijn-host.vanefferenonline.nl/zone-name"
 	stateKey       = "state"
 )
 
@@ -114,7 +117,7 @@ func (s *ConfigMapStore) Load(ctx context.Context, zone string) (*Handle, error)
 	}
 	// ObjectName maps "a-b.nl" and "a.b.nl" to the same name. Refuse to
 	// mix the challenge records of two zones in one ConfigMap.
-	if owner := cm.Annotations[zoneAnnotation]; owner != "" && !strings.EqualFold(owner, zone) {
+	if owner := zoneOf(cm); owner != "" && !strings.EqualFold(owner, zone) {
 		return nil, fmt.Errorf("zone %s: configmap %s already holds the state of zone %s; two zones with names that only differ in dots and hyphens cannot both be used", zone, cm.Name, owner)
 	}
 	h := &Handle{resourceVersion: cm.ResourceVersion, exists: true}
@@ -174,17 +177,25 @@ func labelValue(v string) string {
 	return strings.TrimRight(v[:54], "-") + "-" + hex.EncodeToString(sum[:4])
 }
 
-// ListZones returns every zone that has state, from the ConfigMap labels.
+// zoneOf returns the zone a state ConfigMap belongs to.
+func zoneOf(cm *corev1.ConfigMap) string {
+	if z := cm.Annotations[zoneAnnotation]; z != "" {
+		return z
+	}
+	return cm.Annotations[legacyZoneAnnotation]
+}
+
+// ListZones returns every zone that has state, from the ConfigMap annotations.
 func (s *ConfigMapStore) ListZones(ctx context.Context) ([]string, error) {
 	list, err := s.client.CoreV1().ConfigMaps(s.namespace).List(ctx, metav1.ListOptions{
-		LabelSelector: managedByLabel + "=" + managedByValue + "," + zoneLabel,
+		LabelSelector: managedByLabel + "=" + managedByValue,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list zone state: %w", err)
 	}
 	zones := make([]string, 0, len(list.Items))
 	for _, cm := range list.Items {
-		if z := cm.Annotations[zoneAnnotation]; z != "" {
+		if z := zoneOf(&cm); z != "" {
 			zones = append(zones, z)
 		}
 	}
