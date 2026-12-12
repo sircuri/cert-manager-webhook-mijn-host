@@ -54,6 +54,9 @@ type Options struct {
 	Now func() time.Time
 }
 
+// DefaultMaxRecordAge is the default for Options.MaxRecordAge.
+const DefaultMaxRecordAge = 24 * time.Hour
+
 // ErrZoneChanging is returned when the zone serial kept moving between read
 // and write for every attempt. cert-manager retries the request later.
 var ErrZoneChanging = errors.New("zone changed externally on every write attempt")
@@ -71,7 +74,7 @@ type Reconciler struct {
 // API key; apiKey resolves a SecretRef to that key.
 func NewReconciler(lock Locker, store Store, newAPI func(apiKey string) DNSAPI, apiKey func(context.Context, SecretRef) (string, error), opts Options) *Reconciler {
 	if opts.MaxRecordAge <= 0 {
-		opts.MaxRecordAge = 24 * time.Hour
+		opts.MaxRecordAge = DefaultMaxRecordAge
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
@@ -80,7 +83,7 @@ func NewReconciler(lock Locker, store Store, newAPI func(apiKey string) DNSAPI, 
 		opts.MaxWriteAttempts = 5
 	}
 	if opts.MaxHold <= 0 {
-		opts.MaxHold = 50 * time.Second
+		opts.MaxHold = DefaultLockDuration - LockMargin
 	}
 	return &Reconciler{lock: lock, store: store, newAPI: newAPI, apiKey: apiKey, opts: opts}
 }
