@@ -45,6 +45,11 @@ type Options struct {
 	// MaxWriteAttempts bounds how often a write is restarted because the
 	// zone changed between read and write. Default 5.
 	MaxWriteAttempts int
+	// MaxHold bounds how long one reconcile may work while holding the zone
+	// lock. It must stay below the lock's duration: after that another pod
+	// may take the lock over, and two pods would write the zone at once.
+	// Default 50s, which fits the default lock duration of 60s.
+	MaxHold time.Duration
 	// Now overrides the clock, for tests.
 	Now func() time.Time
 }
@@ -73,6 +78,9 @@ func NewReconciler(lock Locker, store Store, newAPI func(apiKey string) DNSAPI, 
 	}
 	if opts.MaxWriteAttempts <= 0 {
 		opts.MaxWriteAttempts = 5
+	}
+	if opts.MaxHold <= 0 {
+		opts.MaxHold = 50 * time.Second
 	}
 	return &Reconciler{lock: lock, store: store, newAPI: newAPI, apiKey: apiKey, opts: opts}
 }
@@ -209,6 +217,11 @@ func (r *Reconciler) reconcile(ctx context.Context, op, zone string, secretRef *
 		return err
 	}
 	defer release()
+	// Stop working before the lock can expire under us. A slow mijn.host
+	// API (30s per call, several calls per attempt) could otherwise keep a
+	// sweep busy long after another pod was allowed to take the lock.
+	ctx, cancel := context.WithTimeout(ctx, r.opts.MaxHold)
+	defer cancel()
 
 	h, err := r.store.Load(ctx, zone)
 	if err != nil {

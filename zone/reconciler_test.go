@@ -506,3 +506,30 @@ func TestCleanUp_UnknownRecordIsNotRemembered(t *testing.T) {
 		t.Fatalf("present waited for a record that was never ours: %v", err)
 	}
 }
+
+// blockingDNS answers nothing until its context ends, like a hanging API.
+type blockingDNS struct{}
+
+func (blockingDNS) GetRecords(ctx context.Context, _ string) ([]mijnhost.DNSRecord, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func (blockingDNS) PutRecords(ctx context.Context, _ string, _ []mijnhost.DNSRecord) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestReconcile_StopsBeforeTheLockCanExpire(t *testing.T) {
+	e := newTestEnvWith(t, Options{OwnAcmeRecords: true, MaxHold: 50 * time.Millisecond})
+	e.rec.newAPI = func(string) DNSAPI { return blockingDNS{} }
+
+	start := time.Now()
+	err := e.rec.Present(context.Background(), request("_acme-challenge.example.nl", "v1"))
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want deadline exceeded", err)
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("reconcile held the lock for %s", took)
+	}
+}

@@ -26,6 +26,10 @@ const groupName = "acme.mijn-host.vanefferenonline.nl"
 // visible to cert-manager instead of a bare timeout.
 const requestTimeout = 50 * time.Second
 
+// lockMargin is how long before the zone lock expires the holder stops
+// working, so a lock is never taken over while its holder still writes.
+const lockMargin = 10 * time.Second
+
 // challengeHandler is the seam between the solver and the zone package.
 type challengeHandler interface {
 	Present(ctx context.Context, req zone.Request) error
@@ -86,6 +90,7 @@ func (s *mijnHostSolver) Initialize(kubeClientConfig *rest.Config, stopCh <-chan
 			MaxRecordAge:   s.settings.MaxRecordAge,
 			Serial:         serialReader(s.settings.SerialCheck),
 			SerialRequired: s.settings.SerialCheck == serialCheckRequired,
+			MaxHold:        s.settings.LockDuration - lockMargin,
 		})
 
 	log := logf.Log.WithName("mijn-host").WithValues("pod", s.settings.PodName)

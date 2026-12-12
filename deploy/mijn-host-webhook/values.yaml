@@ -38,7 +38,8 @@ zone:
   # How long one request waits for the zone lock before failing (cert-manager
   # retries). The apiserver cuts webhook requests at 60s, keep this well below.
   lockWaitTimeout: 25s
-  # After this an unreleased lock (crashed pod) is taken over.
+  # After this an unreleased lock (crashed pod) is taken over. The holder stops
+  # working 10s before this, so no two pods ever write a zone at once. Min 20s.
   lockDuration: 60s
   # Change check between read and write using the zone's SOA serial from the
   # authoritative nameservers. If the zone changed after the webhook read it
