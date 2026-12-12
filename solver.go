@@ -150,12 +150,11 @@ func (s *mijnHostSolver) handle(ch *v1alpha1.ChallengeRequest, action string, op
 	}
 
 	return op(ctx, zone.Request{
-		Zone:         ch.ResolvedZone,
-		Name:         ch.ResolvedFQDN,
-		Value:        ch.Key,
-		TTL:          cfg.TTL,
-		ChallengeUID: string(ch.UID),
-		DNSName:      ch.DNSName,
+		Zone:    ch.ResolvedZone,
+		Name:    ch.ResolvedFQDN,
+		Value:   ch.Key,
+		TTL:     cfg.TTL,
+		DNSName: ch.DNSName,
 		APIKeySecretRef: zone.SecretRef{
 			Namespace: ch.ResourceNamespace,
 			Name:      cfg.APIKeySecretRef.Name,
