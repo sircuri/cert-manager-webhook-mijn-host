@@ -45,6 +45,15 @@ type LeaseLock struct {
 	now          func() time.Time
 }
 
+// Defaults for LeaseLockOptions. The webhook's settings start from these too.
+const (
+	DefaultLockDuration    = 60 * time.Second
+	DefaultLockWaitTimeout = 25 * time.Second
+	// LockMargin is how long before its lock expires a holder stops working,
+	// so a lock is never taken over while its holder still writes.
+	LockMargin = 10 * time.Second
+)
+
 // LeaseLockOptions tunes a LeaseLock. Zero values pick the defaults.
 type LeaseLockOptions struct {
 	// Duration after which an unreleased lease may be taken over. Default 60s.
@@ -69,10 +78,10 @@ func NewLeaseLock(client kubernetes.Interface, namespace, identity string, opts 
 		now:          opts.Now,
 	}
 	if l.duration <= 0 {
-		l.duration = 60 * time.Second
+		l.duration = DefaultLockDuration
 	}
 	if l.waitTimeout <= 0 {
-		l.waitTimeout = 25 * time.Second
+		l.waitTimeout = DefaultLockWaitTimeout
 	}
 	if l.pollInterval <= 0 {
 		l.pollInterval = 500 * time.Millisecond
