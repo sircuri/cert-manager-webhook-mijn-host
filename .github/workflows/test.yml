@@ -15,6 +15,9 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go vet ./...
+      # The conformance suite needs a real zone and API key and is not run
+      # here, but it must keep compiling.
+      - run: go vet -tags conformance ./...
 
   test:
     name: Test
