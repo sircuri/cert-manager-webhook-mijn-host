@@ -19,7 +19,7 @@ import (
 	"github.com/sircuri/cert-manager-webhook-mijn-host/zone"
 )
 
-const groupName = "acme.mijn-host.vanefferenonline.nl"
+const groupName = "acme.mijn-host.nextstackit.nl"
 
 // requestTimeout bounds one Present or CleanUp. The kube-apiserver aggregator
 // drops the proxied request at 60s; staying under that keeps the error
