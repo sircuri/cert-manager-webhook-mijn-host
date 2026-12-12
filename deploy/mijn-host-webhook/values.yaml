@@ -118,6 +118,21 @@ readinessProbe:
 
 resources: {}
 
+# The image's user is "nonroot" (65532). runAsNonRoot can only verify a
+# numeric user, hence the explicit IDs.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
 nodeSelector: {}
 tolerations: []
 affinity: {}
