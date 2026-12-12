@@ -21,7 +21,7 @@ import (
 )
 
 // ChallengePrefix is the label ACME DNS-01 challenge records live under.
-const ChallengePrefix = "_acme-challenge."
+const ChallengePrefix = mijnhost.ChallengePrefix
 
 // PlaceholderLabel names the TXT record written when a zone would otherwise
 // be left without any record.
@@ -39,9 +39,7 @@ type Key struct {
 }
 
 // IsChallengeRecord reports whether r is an ACME DNS-01 challenge record.
-func IsChallengeRecord(r mijnhost.DNSRecord) bool {
-	return r.Type == "TXT" && strings.HasPrefix(r.Name, ChallengePrefix)
-}
+func IsChallengeRecord(r mijnhost.DNSRecord) bool { return mijnhost.IsChallengeRecord(r) }
 
 // Diff describes what a PUT changes among the challenge records of a zone.
 type Diff struct {
