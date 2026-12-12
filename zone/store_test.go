@@ -69,7 +69,7 @@ func TestLabelValue(t *testing.T) {
 	}
 }
 
-// A ConfigMap written before 0.7 has its keys under the old domain. It must
+// A ConfigMap written before 1.0 has its keys under the old domain. It must
 // still be found, and its next save moves it to the new keys.
 func TestStore_ReadsStateWrittenByAnOlderVersion(t *testing.T) {
 	ctx := context.Background()

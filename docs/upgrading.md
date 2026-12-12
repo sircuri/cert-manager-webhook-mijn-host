@@ -1,6 +1,6 @@
 # Upgrading
 
-## From 0.6 to 0.7
+## From 0.6 to 1.0
 
 The webhook's API group changed from `acme.mijn-host.vanefferenonline.nl` to
 `acme.mijn-host.nextstackit.nl`. Every issuer that uses the webhook names
@@ -39,7 +39,7 @@ needed.
 The zone state ConfigMaps move to the new label and annotation keys on
 their next write; the webhook reads the old keys until then.
 
-Also new in 0.7: the webhook listens on port 8443, and the chart can create
+Also new in 1.0: the webhook listens on port 8443, and the chart can create
 the API key Secret (`apiKey.value`) and the ClusterIssuers
 (`letsencrypt.email`). The value `secretName` is now `apiKey.secretName`;
 the old name still works.

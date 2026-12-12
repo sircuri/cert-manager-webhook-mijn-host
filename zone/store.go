@@ -20,7 +20,7 @@ const (
 	managedByValue = "mijn-host-webhook"
 	zoneLabel      = "mijn-host.nextstackit.nl/zone"
 	zoneAnnotation = "mijn-host.nextstackit.nl/zone-name"
-	// Before 0.7 the keys used another domain. ConfigMaps written by an
+	// Before 1.0 the keys used another domain. ConfigMaps written by an
 	// older version carry this annotation until their next save.
 	legacyZoneAnnotation = "mijn-host.vanefferenonline.nl/zone-name"
 	stateKey       = "state"
